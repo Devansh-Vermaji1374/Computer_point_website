@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import ModulePage from './ModulePage';
 
-afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); sessionStorage.clear(); vi.unstubAllGlobals(); });
 
 describe('navigation module coverage', () => {
   it('renders a persisted workspace view for every business navigation page', async () => {
-    localStorage.setItem('cpi_access_token', 'module-test-token');
+    sessionStorage.setItem('cpi_access_token', 'module-test-token');
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }))));
     const pages = [
       'Business intelligence', 'Revenue analytics', 'Expenses', 'Profit & loss', 'Cash flow',
@@ -24,7 +24,7 @@ describe('navigation module coverage', () => {
   });
 
   it('renders dedicated printing and form-filling workflows', async () => {
-    localStorage.setItem('cpi_access_token', 'module-test-token');
+    sessionStorage.setItem('cpi_access_token', 'module-test-token');
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('[]', {status:200,headers:{'Content-Type':'application/json'}}))));
     for (const page of ['Printing','Form filling']) {
       const view=render(<ModulePage page={page} signedIn onSignIn={()=>{}} notify={()=>{}}/>);
@@ -35,7 +35,7 @@ describe('navigation module coverage', () => {
   });
 
   it('creates a purchase order with selected supplier and product data', async () => {
-    localStorage.setItem('cpi_access_token', 'module-test-token');
+    sessionStorage.setItem('cpi_access_token', 'module-test-token');
     const requests: Array<{url:string;init?:RequestInit}> = [];
     vi.stubGlobal('fetch',vi.fn((input:RequestInfo|URL,init?:RequestInit)=>{
       const url=String(input);requests.push({url,init});
@@ -60,7 +60,7 @@ describe('navigation module coverage', () => {
   });
 
   it('requires selecting a CRM customer and sends the selected relationship with an order', async () => {
-    localStorage.setItem('cpi_access_token', 'module-test-token');
+    sessionStorage.setItem('cpi_access_token', 'module-test-token');
     const requests: Array<{url:string;init?:RequestInit}> = [];
     vi.stubGlobal('fetch', vi.fn((input:RequestInfo|URL, init?:RequestInit) => {
       const url=String(input); requests.push({url,init});
@@ -84,7 +84,7 @@ describe('navigation module coverage', () => {
   });
 
   it('creates a priced print job with specifications and an assigned employee', async()=>{
-    localStorage.setItem('cpi_access_token','service-test-token');
+    sessionStorage.setItem('cpi_access_token','service-test-token');
     const requests:Array<{url:string;init?:RequestInit}> = [];
     vi.stubGlobal('fetch',vi.fn((input:RequestInfo|URL,init?:RequestInit)=>{
       const url=String(input);requests.push({url,init});
@@ -110,7 +110,7 @@ describe('navigation module coverage', () => {
   });
 
   it('creates a form-filling service with a required-document checklist', async()=>{
-    localStorage.setItem('cpi_access_token','service-test-token');
+    sessionStorage.setItem('cpi_access_token','service-test-token');
     const requests:Array<{url:string;init?:RequestInit}> = [];
     vi.stubGlobal('fetch',vi.fn((input:RequestInfo|URL,init?:RequestInit)=>{
       const url=String(input);requests.push({url,init});

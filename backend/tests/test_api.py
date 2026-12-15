@@ -102,6 +102,7 @@ def test_admin_assigns_repair_and_worker_accepts_and_updates_it(db_session):
     worker=User(email='worker@example.com',full_name='Repair Worker',password_hash='hashed',role='employee')
     db_session.add(worker);db_session.commit();db_session.refresh(worker)
     created=orders.create_order(OrderIn(service_type='repair',description='Laptop battery replacement',device_name='Laptop',reported_issue='Battery drains quickly',assigned_to_id=worker.id,total_amount=Decimal('12500'),customer_details=CustomerIn(name='Repair Customer',email='repair@example.com',phone='9876543210')),db_session,admin)
+    assert len(created.repair_tracking_token)>=40
     assigned=orders.assigned_repairs(db_session,worker)
     assert [item['order_number'] for item in assigned]==[created.order_number]
     assert db_session.scalar(select(Notification).where(Notification.user_id==worker.id,Notification.order_id==created.id))
@@ -116,7 +117,10 @@ def test_admin_assigns_repair_and_worker_accepts_and_updates_it(db_session):
     diagnosing=orders.update_assigned_repair_status(created.id,OrderWorkerStatusIn(status='diagnosing',note='PRIVATE diagnosis: swollen battery.'),db_session,worker)
     assert diagnosing['status']=='diagnosing'
     orders.update_assigned_repair_status(created.id,OrderWorkerStatusIn(status='in_progress',note='PRIVATE work note: replacement underway.',customer_message='We identified a battery issue and have started the repair.'),db_session,worker)
-    finished=orders.update_assigned_repair_status(created.id,OrderWorkerStatusIn(status='repair_completed',note='PRIVATE completion note: battery replaced and charge test passed.',customer_message='Repair complete. The device passed its charging test.'),db_session,worker)
+    with pytest.raises(HTTPException) as missing_report:
+        orders.update_assigned_repair_status(created.id,OrderWorkerStatusIn(status='repair_completed',note='Repair complete.'),db_session,worker)
+    assert missing_report.value.status_code==422
+    finished=orders.update_assigned_repair_status(created.id,OrderWorkerStatusIn(status='repair_completed',note='PRIVATE completion note: battery replaced and charge test passed.',customer_message='Repair complete. The device passed its charging test.',repair_diagnosis='Battery cell had failed.',repair_parts_used='Replacement battery, one unit.',repair_test_results='Charged to 100% and passed a 20-minute load test.'),db_session,worker)
     assert finished['status']=='repair_completed'
     assert [event['to_status'] for event in finished['events']]==['received','received','accepted','diagnosing','in_progress','repair_completed']
     linked=auth.register(RegisterIn(email='repair@example.com',full_name='Repair Customer',password='correct-horse-battery-staple'),db_session)
@@ -126,6 +130,11 @@ def test_admin_assigns_repair_and_worker_accepts_and_updates_it(db_session):
     assert [event['to_status'] for event in timeline[0]['events']][-4:]==['accepted','diagnosing','in_progress','repair_completed']
     assert 'PRIVATE' not in ' '.join(event['customer_message'] or '' for event in timeline[0]['events'])
     assert 'PRIVATE' not in ' '.join(event['note'] for event in timeline[0]['events'])
+    tracked=portal.public_repair_tracking(created.repair_tracking_token,db_session)
+    assert tracked['order_number']==created.order_number
+    assert tracked['completion_report']['diagnosis']=='Battery cell had failed.'
+    assert 'PRIVATE' not in str(tracked)
+    assert 'customer_email' not in tracked and 'serial_number' not in tracked
     other=User(email='other-worker@example.com',full_name='Other Worker',password_hash='hashed',role='employee')
     db_session.add(other);db_session.commit()
     assert orders.assigned_repairs(db_session,other)==[]
@@ -142,18 +151,22 @@ def test_customer_request_is_assigned_to_worker_and_updates_both_timelines(db_se
 
     order=portal.create_repair_request(CustomerRepairRequestIn(device_name='Laptop',device_model='Model X',reported_issue='The screen does not turn on.'),db_session,customer_user)
     assert order.customer_id==customer.id and order.assigned_to_id is None and order.status=='received'
+    assert len(order.repair_tracking_token)>=40
     assert db_session.scalar(select(Notification).where(Notification.user_id==admin.id,Notification.order_id==order.id))
     assert orders.assigned_repairs(db_session,worker)==[]
 
     orders.assign_repair(order.id,OrderAssignmentIn(assigned_to_id=worker.id),db_session,admin)
     assert [row['id'] for row in orders.assigned_repairs(db_session,worker)]==[order.id]
-    for status,note in [('accepted','Accepted for service.'),('diagnosing','Inspection started.'),('in_progress','Repair underway.'),('repair_completed','Screen cable replaced and tested.')]:
+    for status,note in [('accepted','Accepted for service.'),('diagnosing','Inspection started.'),('in_progress','Repair underway.')]:
         updated=orders.update_assigned_repair_status(order.id,OrderWorkerStatusIn(status=status,note=note,customer_message=f'{status} update'),db_session,worker)
+    updated=orders.update_assigned_repair_status(order.id,OrderWorkerStatusIn(status='repair_completed',note='Screen cable replaced and tested.',customer_message='Repair complete; display and touch tests passed.',repair_diagnosis='Display cable connection failed.',repair_parts_used='Display cable, one unit.',repair_test_results='Display and touch tests passed.'),db_session,worker)
     assert updated['status']=='repair_completed'
     timeline=portal.my_repairs(db_session,customer_user)
     assert timeline[0]['status']=='repair_completed'
     assert [event['to_status'] for event in timeline[0]['events']][-4:]==['accepted','diagnosing','in_progress','repair_completed']
     assert 'Inspection started.' not in ' '.join(event['customer_message'] or '' for event in timeline[0]['events'])
+    assert timeline[0]['repair_tracking_token']==order.repair_tracking_token
+    assert portal.public_repair_tracking(order.repair_tracking_token,db_session)['status']=='repair_completed'
 
 
 def test_duplicate_registration_is_rejected(db_session):

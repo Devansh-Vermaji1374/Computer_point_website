@@ -125,7 +125,9 @@ def test_worker_can_mark_repair_completed_directly_from_diagnosing(db_session):
 
     updated = orders.update_assigned_repair_status(repair.id,
         OrderWorkerStatusIn(status='repair_completed', note='Replaced the faulty cable and tested the device.',
-            customer_message='Your repair is complete and has passed testing.'), db_session, worker)
+            customer_message='Your repair is complete and has passed testing.',
+            repair_diagnosis='Faulty display cable.', repair_parts_used='Display cable, one unit.',
+            repair_test_results='Display and charging tests passed.'), db_session, worker)
 
     assert updated['status'] == 'repair_completed'
     assert updated['events'][-1]['customer_message'] == 'Your repair is complete and has passed testing.'

@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .db import Base
 
@@ -77,6 +77,7 @@ class Order(Base):
     __tablename__ = 'orders'
     id: Mapped[int] = mapped_column(primary_key=True)
     order_number: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    repair_tracking_token: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(96), unique=True, index=True)
     customer_id: Mapped[int | None] = mapped_column(ForeignKey('customers.id', ondelete='SET NULL'), index=True)
     assigned_to_id: Mapped[int | None] = mapped_column(ForeignKey('users.id', ondelete='SET NULL'), index=True)
@@ -88,6 +89,9 @@ class Order(Base):
     device_model: Mapped[str | None] = mapped_column(String(160))
     serial_number: Mapped[str | None] = mapped_column(String(120))
     reported_issue: Mapped[str | None] = mapped_column(Text)
+    repair_diagnosis: Mapped[str | None] = mapped_column(Text)
+    repair_parts_used: Mapped[str | None] = mapped_column(Text)
+    repair_test_results: Mapped[str | None] = mapped_column(Text)
     priority: Mapped[str] = mapped_column(String(16), default='normal', index=True)
     advance_payment_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
     advance_payment_method: Mapped[str | None] = mapped_column(String(32))
@@ -115,6 +119,12 @@ class Order(Base):
         if paid >= total:
             return 'paid'
         return 'partial'
+
+@event.listens_for(Order, 'before_insert')
+def assign_repair_tracking_token(_mapper, _connection, order: Order) -> None:
+    if order.service_type == 'repair' and not order.repair_tracking_token:
+        import secrets
+        order.repair_tracking_token = secrets.token_urlsafe(32)
 
 class OrderItem(Base):
     __tablename__ = 'order_items'

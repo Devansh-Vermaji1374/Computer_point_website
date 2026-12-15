@@ -1,5 +1,6 @@
 from datetime import date
 import json
+import secrets
 from decimal import Decimal
 from uuid import uuid4
 
@@ -149,6 +150,7 @@ def _repair_data(db, order, include_history=False):
     ).all()
     return {
         'id': order.id, 'order_number': order.order_number, 'service_type': order.service_type,
+        'repair_tracking_token': order.repair_tracking_token,
         'status': order.status, 'description': order.description, 'customer_id': order.customer_id,
         'customer_name': customer.name if customer else None,
         'customer_phone': customer.phone if customer else None,
@@ -160,6 +162,12 @@ def _repair_data(db, order, include_history=False):
         ).order_by(RepairAssignmentHistory.assigned_at.desc()).limit(1)),
         'device_name': order.device_name, 'device_model': order.device_model,
         'serial_number': order.serial_number, 'reported_issue': order.reported_issue,
+        'repair_diagnosis': order.repair_diagnosis,
+        'repair_parts_used': order.repair_parts_used,
+        'repair_test_results': order.repair_test_results,
+        'repair_photos': [{'id': photo.id, 'name': photo.original_name} for photo in db.scalars(select(Document).where(
+            Document.order_id == order.id, Document.bucket == 'repair-images'
+        ).order_by(Document.created_at, Document.id)).all()],
         'priority': order.priority, 'additional_instructions': order.additional_instructions,
         'total_amount': order.total_amount, 'advance_payment_amount': order.advance_payment_amount,
         'advance_payment_method': order.advance_payment_method,
@@ -512,7 +520,9 @@ def create_order(payload: OrderIn, db: Db, user: ManagerUser):
 
     order_data = payload.model_dump(exclude={'customer_details', 'customer_id', 'assigned_to_id', 'items', 'service_details', 'pricing_rule_id'})
     order_data['total_amount'] = service_price
-    order = Order(order_number=f'CP-{uuid4().hex[:10].upper()}', customer_id=customer_id,
+    order = Order(order_number=f'CP-{uuid4().hex[:10].upper()}',
+                  repair_tracking_token=secrets.token_urlsafe(32) if payload.service_type == 'repair' else None,
+                  customer_id=customer_id,
                   assigned_to_id=None, **order_data)
     db.add(order); db.flush()
     for line in payload.items:
@@ -727,6 +737,18 @@ def update_assigned_repair_status(order_id: int, payload: OrderWorkerStatusIn, d
         raise HTTPException(409, f"Cannot change work from '{order.status}' to '{payload.status}'.")
     if payload.status != 'accepted' and not payload.note.strip():
         raise HTTPException(422, 'Add a private work note before updating the service status.')
+    if order.service_type == 'repair' and payload.status == 'repair_completed':
+        completion_fields = {
+            'repair_diagnosis': payload.repair_diagnosis,
+            'repair_parts_used': payload.repair_parts_used,
+            'repair_test_results': payload.repair_test_results,
+        }
+        missing = [name.replace('repair_', '').replace('_', ' ')
+                   for name, value in completion_fields.items() if not (value or '').strip()]
+        if missing:
+            raise HTTPException(422, 'Complete the repair report fields: ' + ', '.join(missing) + '.')
+        for field, value in completion_fields.items():
+            setattr(order, field, value.strip())
     public_message = _record_status(order, payload.status, payload.note, payload.customer_message, db, user)
     if payload.status in {'delivered', 'completed'}:
         _fulfill_order_items(order, db, user)

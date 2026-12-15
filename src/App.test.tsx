@@ -1,12 +1,24 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { signIn } from './api';
 
-afterEach(()=>{cleanup();localStorage.clear();vi.unstubAllGlobals()});
+afterEach(()=>{cleanup();sessionStorage.clear();vi.unstubAllGlobals()});
+
+describe('tab-specific sign-in',()=>{
+  it('stores authentication in this tab session instead of shared local storage',async()=>{
+    vi.stubGlobal('fetch',vi.fn(()=>Promise.resolve(new Response(JSON.stringify({access_token:'admin-tab-token',user:{id:2,email:'admin@123',full_name:'Admin',role:'super_admin'}}),{status:200,headers:{'Content-Type':'application/json'}}))));
+    await signIn('admin@123','123');
+    expect(sessionStorage.getItem('cpi_access_token')).toBe('admin-tab-token');
+    expect(sessionStorage.getItem('cpi_user')).toContain('super_admin');
+    expect(localStorage.getItem('cpi_access_token')).toBeNull();
+    expect(localStorage.getItem('cpi_user')).toBeNull();
+  });
+});
 
 function useAdminSession(){
-  localStorage.setItem('cpi_access_token','test-token');
-  localStorage.setItem('cpi_user',JSON.stringify({id:1,email:'admin@example.com',full_name:'Admin',role:'super_admin'}));
+  sessionStorage.setItem('cpi_access_token','test-token');
+  sessionStorage.setItem('cpi_user',JSON.stringify({id:1,email:'admin@example.com',full_name:'Admin',role:'super_admin'}));
   vi.stubGlobal('fetch',vi.fn((input:RequestInfo|URL)=>{
     const url=String(input);
     if(url.includes('/auth/me'))return Promise.resolve(new Response(JSON.stringify({id:1,email:'admin@example.com',full_name:'Admin',role:'super_admin'}),{status:200,headers:{'Content-Type':'application/json'}}));
@@ -38,8 +50,8 @@ describe('Computer Point Intelligence dashboard',()=>{
     expect(screen.queryByRole('button',{name:'Expenses'})).not.toBeInTheDocument();
   });
   it('keeps customer sessions inside the customer portal',async()=>{
-    localStorage.setItem('cpi_access_token','test-token');
-    localStorage.setItem('cpi_user',JSON.stringify({id:7,email:'customer@example.com',full_name:'Casey Customer',role:'customer'}));
+    sessionStorage.setItem('cpi_access_token','test-token');
+    sessionStorage.setItem('cpi_user',JSON.stringify({id:7,email:'customer@example.com',full_name:'Casey Customer',role:'customer'}));
     vi.stubGlobal('fetch',vi.fn((input:RequestInfo|URL)=>String(input).includes('/auth/me')?Promise.resolve(new Response(JSON.stringify({id:7,email:'customer@example.com',full_name:'Casey Customer',role:'customer'}),{status:200,headers:{'Content-Type':'application/json'}})):Promise.resolve(new Response('[]',{status:200,headers:{'Content-Type':'application/json'}}))));
     render(<App/>);
     expect(await screen.findByText('My service requests',{selector:'h2'})).toBeInTheDocument();
@@ -52,8 +64,8 @@ describe('Computer Point Intelligence dashboard',()=>{
     expect(screen.queryByRole('button',{name:'My Requests'})).not.toBeInTheDocument();
   });
   it('keeps worker sessions in their assigned request workspace',async()=>{
-    localStorage.setItem('cpi_access_token','worker-token');
-    localStorage.setItem('cpi_user',JSON.stringify({id:8,email:'work@example.com',full_name:'Worker',role:'employee'}));
+    sessionStorage.setItem('cpi_access_token','worker-token');
+    sessionStorage.setItem('cpi_user',JSON.stringify({id:8,email:'work@example.com',full_name:'Worker',role:'employee'}));
     vi.stubGlobal('fetch',vi.fn((input:RequestInfo|URL)=>{
       const url=String(input);
       if(url.includes('/auth/me'))return Promise.resolve(new Response(JSON.stringify({id:8,email:'work@example.com',full_name:'Worker',role:'employee'}),{status:200,headers:{'Content-Type':'application/json'}}));
@@ -70,8 +82,8 @@ describe('Computer Point Intelligence dashboard',()=>{
     expect(screen.queryByRole('button',{name:'Team'})).not.toBeInTheDocument();
   });
   it('offers repair completion while a worker is diagnosing',async()=>{
-    localStorage.setItem('cpi_access_token','worker-token');
-    localStorage.setItem('cpi_user',JSON.stringify({id:8,email:'work@example.com',full_name:'Worker',role:'employee'}));
+    sessionStorage.setItem('cpi_access_token','worker-token');
+    sessionStorage.setItem('cpi_user',JSON.stringify({id:8,email:'work@example.com',full_name:'Worker',role:'employee'}));
     vi.stubGlobal('fetch',vi.fn((input:RequestInfo|URL)=>{
       const url=String(input);
       if(url.includes('/auth/me'))return Promise.resolve(new Response(JSON.stringify({id:8,email:'work@example.com',full_name:'Worker',role:'employee'}),{status:200,headers:{'Content-Type':'application/json'}}));
@@ -83,8 +95,8 @@ describe('Computer Point Intelligence dashboard',()=>{
     expect(select.querySelector('option[value="repair_completed"]')).toBeInTheDocument();
   });
   it('gives managers operational navigation without financial or system settings access',async()=>{
-    localStorage.setItem('cpi_access_token','manager-token');
-    localStorage.setItem('cpi_user',JSON.stringify({id:3,email:'manager@example.com',full_name:'Manager',role:'manager'}));
+    sessionStorage.setItem('cpi_access_token','manager-token');
+    sessionStorage.setItem('cpi_user',JSON.stringify({id:3,email:'manager@example.com',full_name:'Manager',role:'manager'}));
     vi.stubGlobal('fetch',vi.fn((input:RequestInfo|URL)=>{
       const url=String(input);
       if(url.includes('/auth/me'))return Promise.resolve(new Response(JSON.stringify({id:3,email:'manager@example.com',full_name:'Manager',role:'manager'}),{status:200,headers:{'Content-Type':'application/json'}}));

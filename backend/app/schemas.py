@@ -219,11 +219,15 @@ class OrderWorkerStatusIn(BaseModel):
     status: Literal['accepted', 'diagnosing', 'in_progress', 'waiting_for_parts', 'repair_completed', 'quality_check', 'ready_for_delivery', 'delivered', 'blocked', 'rejected', 'awaiting_approval', 'ready', 'completed']
     note: str = Field(default='', max_length=2000)
     customer_message: str | None = Field(default=None, max_length=1000)
+    repair_diagnosis: str | None = Field(default=None, max_length=4000)
+    repair_parts_used: str | None = Field(default=None, max_length=4000)
+    repair_test_results: str | None = Field(default=None, max_length=4000)
 
 class OrderOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     order_number: str
+    repair_tracking_token: str | None = None
     customer_id: int | None
     assigned_to_id: int | None
     service_type: str
@@ -234,6 +238,9 @@ class OrderOut(BaseModel):
     device_model: str | None
     serial_number: str | None
     reported_issue: str | None
+    repair_diagnosis: str | None = None
+    repair_parts_used: str | None = None
+    repair_test_results: str | None = None
     priority: str
     advance_payment_amount: Decimal
     payment_status: Literal['not_required','unpaid','partial','paid']
@@ -266,6 +273,7 @@ class RepairAssignmentOut(BaseModel):
 class RepairTimelineOut(BaseModel):
     id: int
     order_number: str
+    repair_tracking_token: str | None = None
     service_type: str = 'repair'
     service_type: str
     status: str
@@ -273,6 +281,10 @@ class RepairTimelineOut(BaseModel):
     device_name: str | None
     device_model: str | None
     reported_issue: str | None
+    repair_diagnosis: str | None = None
+    repair_parts_used: str | None = None
+    repair_test_results: str | None = None
+    repair_photos: list[dict[str, Any]] = Field(default_factory=list)
     priority: str
     total_amount: Decimal
     advance_payment_amount: Decimal
@@ -285,6 +297,7 @@ class RepairTimelineOut(BaseModel):
 class AssignedRepairOut(BaseModel):
     id: int
     order_number: str
+    repair_tracking_token: str | None = None
     service_type: str = 'repair'
     service_type: str
     status: str
@@ -299,6 +312,10 @@ class AssignedRepairOut(BaseModel):
     device_model: str | None
     serial_number: str | None
     reported_issue: str | None
+    repair_diagnosis: str | None = None
+    repair_parts_used: str | None = None
+    repair_test_results: str | None = None
+    repair_photos: list[dict[str, Any]] = Field(default_factory=list)
     priority: str
     additional_instructions: str | None
     total_amount: Decimal

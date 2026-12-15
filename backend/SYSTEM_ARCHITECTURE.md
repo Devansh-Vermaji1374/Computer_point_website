@@ -53,6 +53,14 @@ sequenceDiagram
   API->>DB: Save idempotent payment and update outstanding invoice
   C->>API: Request own repairs
   API-->>C: Return own customer-visible timeline (private notes filtered)
+  API->>DB: Generate a unique random tracking token for every repair
+  C->>API: Scan QR at /track/{token} (public, read-only capability link)
+  API->>DB: Select the repair and customer-visible events for that token only
+  API-->>C: Show safe status, completion report and repair photos
+  W->>API: Submit diagnosis, parts used, test results and optional before/after photos
+  API->>DB: Persist report and status event; keep private work note separate
+  API-->>A: Show completion report and repair history
+  API-->>C: Show report and customer-facing timeline
 ```
 
 ## Business operations flow
@@ -137,6 +145,7 @@ erDiagram
   CUSTOMERS ||--o{ ORDERS : owns
   USERS o|--o{ ORDERS : assigned_worker
   ORDERS ||--o{ ORDER_STATUS_EVENTS : timeline
+  ORDERS ||--o{ DOCUMENTS : repair_photos
   ORDERS ||--|{ ORDER_ITEMS : contains
   PRODUCTS ||--o{ ORDER_ITEMS : sold_product
   ORDERS ||--o{ ORDER_STOCK_RETURNS : has_returns
@@ -173,5 +182,11 @@ erDiagram
   CUSTOMERS o|--o{ DOCUMENTS : linked_customer
   ORDERS o|--o{ DOCUMENTS : linked_order
 ```
+
+## Repair QR and completion report
+
+Migration `0014_repair_tracking_and_reports` stores an unguessable per-repair tracking token plus diagnosis, parts-used and test-results fields on `orders`. Existing repair records receive distinct tokens during migration; no customer or repair history is removed. The public `/api/v1/portal/track/{token}` endpoint is read-only and returns only the repair ticket, device label, customer-visible events, customer-facing completion report and signed repair-image URLs. It does not include customer contacts, serial numbers, estimates, or internal notes. PostgreSQL row policies scope public reads to the supplied token and customer-visible timeline rows. Signed images use the private `repair-images` bucket and expire after one hour.
+
+Workers can mark repairs complete only after entering a diagnosis, parts-used statement, and test results. Their private work note stays in the internal audit/status history. Optional before/after images are uploaded to private storage and linked to the repair. The worker, admin, signed-in customer, and QR tracker receive the appropriate view of the completion report.
 
 The database represents supplier purchase orders, approval, item lines, receipt batches, invoices, and payments. Supplier payment expenses are recognized in the ledger when paid; invoice balances track payables. Sales order lines persist product, quantity, discounts, tax and totals. Delivered orders create idempotent stock movements; managers can authorize partial returns with reference idempotency. Printing/form-filling specifications live in `service_order_details`, and configurable prices live in `service_pricing_rules`; the existing order, status, assignment, payment, document and ledger records are reused. Local SQLite behavior is covered by tests. Hosted PostgreSQL policies and Supabase private storage still require a separate configured environment verification.

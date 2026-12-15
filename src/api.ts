@@ -8,9 +8,11 @@ const TOKEN_KEY='cpi_access_token';
 let localDevAuth=false;
 export const enableLocalDevAuth=()=>{localDevAuth=true};
 export const isLocalDevAuthEnabled=()=>localDevAuth;
-export const getToken=()=>localStorage.getItem(TOKEN_KEY);
-export const getSavedUser=():SessionUser|null=>{try{return JSON.parse(localStorage.getItem('cpi_user')||'null')}catch{return null}};
-export function clearSession(){localStorage.removeItem(TOKEN_KEY);localStorage.removeItem('cpi_user')}
+// sessionStorage is scoped to a single browser tab. This lets admin, worker,
+// and customer accounts stay signed in independently while sharing one API.
+export const getToken=()=>sessionStorage.getItem(TOKEN_KEY);
+export const getSavedUser=():SessionUser|null=>{try{return JSON.parse(sessionStorage.getItem('cpi_user')||'null')}catch{return null}};
+export function clearSession(){sessionStorage.removeItem(TOKEN_KEY);sessionStorage.removeItem('cpi_user')}
 export async function api<T>(path:string, options:RequestInit={}, token:string|null=getToken()):Promise<T>{
   const headers=new Headers(options.headers);
   if(options.body&&!(options.body instanceof FormData)&&!headers.has('Content-Type'))headers.set('Content-Type','application/json');
@@ -20,5 +22,5 @@ export async function api<T>(path:string, options:RequestInit={}, token:string|n
   if(response.status===204)return undefined as T;
   return response.json() as Promise<T>;
 }
-export async function signIn(email:string,password:string){const result=await api<{access_token:string;user:SessionUser}>('/auth/login',{method:'POST',body:JSON.stringify({email,password})},null);localStorage.setItem(TOKEN_KEY,result.access_token);localStorage.setItem('cpi_user',JSON.stringify(result.user));return result.user}
-export async function signUp(email:string,full_name:string,password:string){const result=await api<{access_token:string;user:SessionUser}>('/auth/register',{method:'POST',body:JSON.stringify({email,full_name,password})},null);localStorage.setItem(TOKEN_KEY,result.access_token);localStorage.setItem('cpi_user',JSON.stringify(result.user));return result.user}
+export async function signIn(email:string,password:string){const result=await api<{access_token:string;user:SessionUser}>('/auth/login',{method:'POST',body:JSON.stringify({email,password})},null);sessionStorage.setItem(TOKEN_KEY,result.access_token);sessionStorage.setItem('cpi_user',JSON.stringify(result.user));return result.user}
+export async function signUp(email:string,full_name:string,password:string){const result=await api<{access_token:string;user:SessionUser}>('/auth/register',{method:'POST',body:JSON.stringify({email,full_name,password})},null);sessionStorage.setItem(TOKEN_KEY,result.access_token);sessionStorage.setItem('cpi_user',JSON.stringify(result.user));return result.user}
